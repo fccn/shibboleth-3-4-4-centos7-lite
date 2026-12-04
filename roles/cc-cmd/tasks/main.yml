@@ -71,11 +71,38 @@
 #      <param-value>/opt/shibboleth-idp</param-value>
 #      </context-param>
 
-- name: Copiar o ficheiro CCExternalAuthServlet.class
+- name: Remover o CCExternalAuthServlet.class antigo (substituído por cc-external-auth.jar)
+  # WEB-INF/classes is loaded before WEB-INF/lib, so the old class would shadow the jar.
+  file:
+    path: /opt/shibboleth-idp/edit-webapp/WEB-INF/classes/CCExternalAuthServlet.class
+    state: absent
+
+- name: Criar pasta edit-webapp/WEB-INF/lib
+  # The IdP installer creates it; this only covers a host where it was removed.
+  file:
+    path: /opt/shibboleth-idp/edit-webapp/WEB-INF/lib
+    state: directory
+
+- name: Copiar o cc-external-auth.jar (CCExternalAuthServlet, built from java/ with java/build.sh)
   copy:
-    src: "{{ role_path }}/files/CCExternalAuthServlet.class"
-    dest: /opt/shibboleth-idp/edit-webapp/WEB-INF/classes/
-    backup: yes
+    src: "{{ role_path }}/files/cc-external-auth.jar"
+    dest: /opt/shibboleth-idp/edit-webapp/WEB-INF/lib/cc-external-auth.jar
+    mode: "0644"
+
+- name: Criar pasta dos certificados de assinatura do Autenticação.gov
+  file:
+    path: /opt/shibboleth-idp/credentials/autenticacao.gov
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copiar os certificados de assinatura do Autenticação.gov
+  copy:
+    src: "{{ role_path }}/files/autenticacao.gov/{{ item }}"
+    dest: /opt/shibboleth-idp/credentials/autenticacao.gov/{{ item }}
+    mode: "0644"
+  loop: "{{ external_ama_signing_certificates }}"
 
 - name: Copiar pacote lib 
   unarchive:
@@ -108,4 +135,8 @@
 
 - name: Recriar o arquivo idp.war
   shell: JAVACMD=/usr/bin/java /opt/shibboleth-idp/bin/build.sh -Didp.target.dir=/opt/shibboleth-idp
-  notify: restart tomcat
+  # Tomcat is restarted from a clean expansion by the handlers, at the end of the play, so it also
+  # loads the configuration that later roles write (server_files_after in nau_playbooks). Handlers are
+  # skipped when a later task fails: run the play with --force-handlers, or re-run it (this task always
+  # reports a change, so a re-run notifies the handlers again).
+  notify: expand idp war
