@@ -19,6 +19,7 @@
   template:
     src: server-name.conf
     dest: /etc/httpd/conf.d/{{ server_name }}.conf
+  notify: restart httpd
 
 # Limpar configuracoes antigas
 ##############################
