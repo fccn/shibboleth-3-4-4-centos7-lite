@@ -10,3 +10,12 @@ idp_external_assertionURL: https://idp.fccn.pt/idp/Authn/External/CC
 idp_authn_flows: Password|CC
 
 relying_party_overrides: ''
+
+# Autenticação.gov (Cartão de Cidadão / Chave Móvel Digital): the Issuer of its SAML Responses, and the
+# certificates its Responses are signed with (files in roles/cc-cmd/files/autenticacao.gov/). The
+# pre-production certificate is used when external_ama points to pre-production. List two files
+# during a certificate rollover.
+# Keep both variables equal to the ones in roles/cc-cmd/defaults/main.yml: cc-cmd copies the
+# certificate files, and shibboleth_files writes their paths to idp-custom.properties.
+external_ama_issuer: https://autenticacao.cartaodecidadao.pt
+external_ama_signing_certificates: "{{ ['idp.saml.preprod.autenticacao.gov.pt.pem'] if 'preprod.' in external_ama else ['idp.saml.autenticacao.gov.pt.pem'] }}"

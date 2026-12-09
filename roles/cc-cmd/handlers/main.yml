@@ -2,3 +2,58 @@
 
 - name: restart tomcat
   systemd: name=tomcat state=restarted
+
+# "expand idp war": restart Tomcat from a clean expansion of the rebuilt idp.war. Tomcat normally
+# re-expands a changed war, but it reuses an expanded webapp without META-INF/war-tracker, which would
+# keep the old servlet. As handlers, these run at the end of the play, after every role.
+- name: Parar o Tomcat para expandir o idp.war reconstruído
+  systemd:
+    name: tomcat
+    state: stopped
+  listen: expand idp war
+
+- name: Remover a expansão anterior do idp.war
+  file:
+    path: /opt/tomcat/webapps/idp
+    state: absent
+  listen: expand idp war
+
+- name: Iniciar o Tomcat
+  systemd:
+    name: tomcat
+    state: started
+  listen: expand idp war
+
+- name: Esperar que o Tomcat expanda o idp.war
+  # Tomcat writes war-tracker when it expands the war; later deploys rely on it to notice a new war.
+  wait_for:
+    path: /opt/tomcat/webapps/idp/META-INF/war-tracker
+    timeout: 300
+  listen: expand idp war
+
+- name: Procurar o CCExternalAuthServlet.class antigo na webapp expandida
+  stat:
+    path: /opt/tomcat/webapps/idp/WEB-INF/classes/CCExternalAuthServlet.class
+  register: cc_old_servlet_class
+  listen: expand idp war
+
+- name: Ler o cc-external-auth.jar instalado e o da webapp expandida
+  stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - /opt/shibboleth-idp/edit-webapp/WEB-INF/lib/cc-external-auth.jar
+    - /opt/tomcat/webapps/idp/WEB-INF/lib/cc-external-auth.jar
+  register: cc_servlet_jars
+  listen: expand idp war
+
+- name: Confirmar que a webapp corre o CCExternalAuthServlet novo
+  assert:
+    that:
+      - not cc_old_servlet_class.stat.exists
+      - cc_servlet_jars.results[1].stat.exists
+      - cc_servlet_jars.results[0].stat.checksum == cc_servlet_jars.results[1].stat.checksum
+    fail_msg: >-
+      The expanded webapp does not run the cc-external-auth.jar this role installed (old class in
+      WEB-INF/classes, or jar missing or different in WEB-INF/lib): the vulnerable servlet may be running.
+  listen: expand idp war
